@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("bar-exam-color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>司律第一試刷題系統 | 題庫練習與錯題分析</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">跳至主要內容</a>
+
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="brand-icon" aria-hidden="true">⚖️</div>
+      <div>
+        <h1>司律第一試刷題系統</h1>
+        <p class="brand-subtitle">111–115 年考畢試題 ・ 自訂上傳 ・ 選答理由 ・ 錯題統計</p>
+      </div>
+    </div>
+
+    <nav class="header-nav" aria-label="主要功能切換">
+      <button type="button" class="nav-btn active" data-view="practice" aria-pressed="true">
+        📝 刷題練習
+      </button>
+      <button type="button" class="nav-btn" data-view="stats" aria-pressed="false">
+        📊 錯誤統計與錯題本
+        <span class="badge wrong-badge" id="nav-wrong-count" hidden>0</span>
+      </button>
+    </nav>
+
+    <div class="header-actions">
+      <button type="button" class="btn btn-primary" id="open-upload-btn">
+        ＋ 上傳考題
+      </button>
+      <button type="button" class="btn btn-ghost" id="open-settings-btn" aria-label="系統與 AI 設定">
+        ⚙️ 設定
+      </button>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1" class="app-main">
+    <!-- VIEW 1: PRACTICE -->
+    <section id="view-practice" class="practice-layout" aria-label="刷題練習區">
+      <aside class="sidebar" aria-label="試卷與題號導覽">
+        <div class="sidebar-card">
+          <div class="sidebar-section-header">
+            <h2>試卷選擇</h2>
+            <button type="button" class="btn-link" id="practice-wrong-shortcut" hidden>
+              🔥 刷錯題
+            </button>
+          </div>
+
+          <div class="filter-row">
+            <label for="filter-year" class="visually-hidden">篩選年度</label>
+            <select id="filter-year" class="select-input">
+              <option value="all">全部年度</option>
+              <option value="custom">自訂上傳</option>
+            </select>
+
+            <label for="filter-code" class="visually-hidden">篩選科目</label>
+            <select id="filter-code" class="select-input">
+              <option value="all">全部科目</option>
+              <option value="0101">綜合法學(一) 憲法・行政</option>
+              <option value="0301">綜合法學(一) 刑法・刑訴</option>
+              <option value="0201">綜合法學(二) 民法・民訴</option>
+              <option value="0202">綜合法學(二) 商法・法英</option>
+              <option value="0901">法學知識與英文</option>
+            </select>
+          </div>
+
+          <ul id="deck-list" class="deck-list" aria-label="考卷列表"></ul>
+        </div>
+
+        <div class="sidebar-card">
+          <div class="sidebar-section-header">
+            <h2>題號導覽</h2>
+            <span id="deck-progress-text" class="muted-text">0 / 0</span>
+          </div>
+          <div class="legend-row" aria-hidden="true">
+            <span class="legend-item"><i class="dot dot-correct"></i>對</span>
+            <span class="legend-item"><i class="dot dot-wrong"></i>錯</span>
+            <span class="legend-item"><i class="dot dot-unanswered"></i>未答</span>
+          </div>
+          <div id="question-grid" class="question-grid" role="group" aria-label="題號快速跳轉"></div>
+        </div>
+      </aside>
+
+      <div class="question-workspace">
+        <div id="practice-banner" class="mode-banner" hidden>
+          <span id="practice-banner-text"></span>
+          <button type="button" class="btn btn-sm btn-ghost" id="exit-special-mode-btn">返回一般題庫</button>
+        </div>
+
+        <article class="question-card" id="question-card" aria-live="polite">
+          <div class="question-meta">
+            <div class="meta-badges">
+              <span class="pill pill-year" id="q-year-badge">--</span>
+              <span class="pill pill-subject" id="q-subject-badge">--</span>
+              <span class="pill pill-type" id="q-type-badge" hidden>--</span>
+              <span class="pill pill-wrong-count" id="q-wrong-badge" hidden>曾錯 0 次</span>
+            </div>
+            <div class="meta-actions">
+              <label class="inline-toggle">
+                <input type="checkbox" id="shuffle-toggle">
+                <span>隨機出題</span>
+              </label>
+              <button type="button" class="btn btn-sm btn-ghost" id="reset-deck-btn" title="清除本卷作答紀錄">
+                ↺ 重設本卷
+              </button>
+            </div>
+          </div>
+
+          <div class="question-header-row">
+            <h2 id="q-title" class="question-number">第 1 題</h2>
+            <span id="q-answer-note" class="answer-note-tag" hidden></span>
+          </div>
+
+          <p id="q-stem" class="question-stem">載入題目中…</p>
+
+          <div id="q-options" class="options-list" role="radiogroup" aria-labelledby="q-title"></div>
+
+          <!-- RATIONALE / EXPLANATION PANEL -->
+          <section id="rationale-panel" class="rationale-panel" hidden aria-label="選答理由與解析">
+            <div class="rationale-header">
+              <div class="rationale-title-group">
+                <div id="rationale-verdict" class="verdict-banner"></div>
+                <span id="rationale-cache-badge" class="cache-badge" hidden></span>
+              </div>
+              <div class="rationale-tools">
+                <button type="button" class="btn btn-sm btn-ghost" id="edit-rationale-btn">✏️ 編輯/補充理由</button>
+                <button type="button" class="btn btn-sm btn-accent" id="ai-explain-btn">✨ AI 生成解析</button>
+                <a id="search-law-link" class="btn btn-sm btn-ghost" target="_blank" rel="noopener noreferrer">🔍 搜尋實務/法條</a>
+              </div>
+            </div>
+
+            <div id="rationale-body" class="rationale-body"></div>
+
+            <div id="rationale-editor" class="rationale-editor" hidden>
+              <label for="rationale-textarea" class="editor-label">自訂「為什麼選此答案」的理由與法條筆記：</label>
+              <textarea id="rationale-textarea" rows="4" placeholder="例如：依釋字第 756 號解釋，受刑人仍有秘密通訊自由，監獄長官僅得檢查有無夾帶違禁品，不得任意閱讀書信內容…"></textarea>
+              <div class="editor-actions">
+                <button type="button" class="btn btn-sm btn-primary" id="save-rationale-btn">儲存理由</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="cancel-rationale-btn">取消</button>
+              </div>
+            </div>
+          </section>
+
+          <footer class="question-footer">
+            <button type="button" class="btn btn-secondary" id="prev-q-btn">← 上一題</button>
+            <span class="shortcut-hint">快捷鍵：<kbd>A</kbd>–<kbd>D</kbd> 或 <kbd>1</kbd>–<kbd>4</kbd> 作答 ・ <kbd>←</kbd> <kbd>→</kbd> 換題</span>
+            <button type="button" class="btn btn-primary" id="next-q-btn">下一題 →</button>
+          </footer>
+        </article>
+      </div>
+    </section>
+
+    <!-- VIEW 2: ERROR STATS & WRONG BOOK -->
+    <section id="view-stats" class="stats-layout" hidden aria-label="錯誤統計與錯題本">
+      <div class="stats-header-row">
+        <div>
+          <h2>錯誤統計與錯題本</h2>
+          <p class="muted-text">自動追蹤每一題作答紀錄，找出弱點科目並一鍵重刷錯題。</p>
+        </div>
+        <div class="stats-header-actions">
+          <button type="button" class="btn btn-primary" id="practice-all-wrong-btn">🔥 重刷全部錯題</button>
+          <button type="button" class="btn btn-secondary" id="export-data-btn">⬇ 匯出錯題與筆記</button>
+          <button type="button" class="btn btn-danger-ghost" id="clear-stats-btn">🗑 清空統計紀錄</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">累計作答題數</span>
+          <strong class="kpi-value" id="stat-total-attempts">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">答對題數</span>
+          <strong class="kpi-value text-correct" id="stat-correct-count">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">待複習錯題數</span>
+          <strong class="kpi-value text-wrong" id="stat-wrong-unique">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">整體正確率</span>
+          <strong class="kpi-value" id="stat-accuracy">0%</strong>
+        </div>
+      </div>
+
+      <div class="stats-charts-grid">
+        <div class="stats-card">
+          <h3>各科目錯誤率統計</h3>
+          <div id="subject-stats-bars" class="stats-bars"></div>
+        </div>
+        <div class="stats-card">
+          <h3>各年度 / 題庫錯誤率統計</h3>
+          <div id="year-stats-bars" class="stats-bars"></div>
+        </div>
+      </div>
+
+      <div class="stats-card">
+        <div class="wrong-list-toolbar">
+          <h3>錯題明細列表</h3>
+          <div class="wrong-filters">
+            <label for="wrong-filter-subject" class="visually-hidden">依科目篩選錯題</label>
+            <select id="wrong-filter-subject" class="select-input">
+              <option value="all">全部科目</option>
+              <option value="0101">綜合法學(一) 憲法・行政</option>
+              <option value="0301">綜合法學(一) 刑法・刑訴</option>
+              <option value="0201">綜合法學(二) 民法・民訴</option>
+              <option value="0202">綜合法學(二) 商法・法英</option>
+              <option value="custom">自訂上傳</option>
+            </select>
+            <label for="wrong-search" class="visually-hidden">搜尋錯題</label>
+            <input type="search" id="wrong-search" class="text-input" placeholder="搜尋題幹關鍵字…">
+          </div>
+        </div>
+        <div id="wrong-questions-list" class="wrong-questions-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- DIALOG: UPLOAD EXAM -->
+  <dialog id="upload-dialog" closedby="any" aria-labelledby="upload-dialog-title">
+    <div class="dialog-shell">
+      <header class="dialog-header">
+        <h1 id="upload-dialog-title">上傳自訂考題</h1>
+        <button type="button" class="btn-icon" command="close" commandfor="upload-dialog" data-close-dialog="upload-dialog" aria-label="關閉上傳視窗">✕</button>
+      </header>
+
+      <div class="dialog-body">
+        <div class="upload-meta-grid">
+          <div>
+            <label for="upload-deck-title">考卷名稱</label>
+            <input type="text" id="upload-deck-title" class="text-input" placeholder="例如：116 司律模擬考－民法" value="">
+          </div>
+          <div>
+            <label for="upload-deck-year">年度 / 分類標籤</label>
+            <input type="text" id="upload-deck-year" class="text-input" placeholder="例如：自訂" value="自訂">
+          </div>
+        </div>
+
+        <div class="upload-dropzone" id="upload-dropzone">
+          <input type="file" id="upload-file-input" accept=".json,.csv,.txt,.md" class="visually-hidden">
+          <p class="dropzone-title">拖曳檔案到此處，或 <button type="button" class="btn-link" id="browse-file-btn">選擇檔案</button></p>
+          <p class="muted-text">支援 JSON、CSV、TXT / Markdown（可包含選答理由與各選項解析）</p>
+        </div>
+
+        <div class="template-bar">
+          <span>需要格式範例？</span>
+          <button type="button" class="btn btn-sm btn-ghost" id="download-json-template">下載 JSON 範本</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="download-csv-template">下載 CSV 範本</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="load-sample-explained-btn">載入含解析示範題庫</button>
+        </div>
+
+        <label for="upload-raw-text" class="editor-label">或直接貼上考題內容（JSON / CSV / 純文字皆可）：</label>
+        <textarea id="upload-raw-text" rows="7" placeholder="範例純文字格式：
+1. 下列關於消滅時效之敘述，何者正確？
+(A) 消滅時效得由當事人以法律行為延長之
+(B) 請求權罹於時效後，其權利本身消滅
+(C) 請求權罹於時效，債務人仍為履行之給付者，不得以不知時效為理由請求返還
+(D) 消滅時效自請求權可行使時起算，不行為請求權亦同
+答案：C
+理由：依民法第144條第2項，債務人不知時效完成而為承認或給付者，不得請求返還。"></textarea>
+
+        <div id="upload-preview-box" class="upload-preview" hidden></div>
+      </div>
+
+      <footer class="dialog-footer">
+        <button type="button" class="btn btn-ghost" id="preview-upload-btn">預覽解析結果</button>
+        <div class="dialog-footer-right">
+          <button type="button" class="btn btn-ghost" data-close-dialog="upload-dialog">取消</button>
+          <button type="button" class="btn btn-primary" id="confirm-upload-btn" disabled>匯入題庫</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- DIALOG: SETTINGS -->
+  <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-dialog-title">
+    <div class="dialog-shell">
+      <header class="dialog-header">
+        <h1 id="settings-dialog-title">系統與 AI 解析設定</h1>
+        <button type="button" class="btn-icon" data-close-dialog="settings-dialog" aria-label="關閉設定視窗">✕</button>
+      </header>
+
+      <div class="dialog-body">
+        <fieldset class="settings-fieldset">
+          <legend>外觀主題</legend>
+          <div class="theme-radio-group">
+            <label><input type="radio" name="color-scheme-pref" value="light dark"> 系統自動</label>
+            <label><input type="radio" name="color-scheme-pref" value="light"> 淺色模式</label>
+            <label><input type="radio" name="color-scheme-pref" value="dark"> 深色模式</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="settings-fieldset">
+          <legend>AI 一鍵生成「選答理由與法條」設定（選填）</legend>
+          <p class="muted-text">部署於 Render 時，只要在後端環境變數設定 <code>GEMINI_API_KEY</code>，這裡<strong>留空即可安全使用</strong>，不需公開金鑰。若想改用自己的金鑰覆蓋，可在此填入（僅存於您的瀏覽器）。生成結果會自動永久保存於資料庫／本地端，並支援隨時「🔄 重新生成解析」。</p>
+          <label for="gemini-api-key">Gemini API Key</label>
+          <input type="password" id="gemini-api-key" class="text-input" placeholder="AIza...">
+          <label for="gemini-model-select" style="margin-block-start: 0.75rem; display: block;">模型選擇</label>
+          <select id="gemini-model-select" class="select-input">
+            <option value="gemini-2.5-flash">gemini-2.5-flash（快速推薦）</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro（深度法學推理）</option>
+          </select>
+        </fieldset>
+      </div>
+
+      <footer class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="settings-dialog">關閉</button>
+        <button type="button" class="btn btn-primary" id="save-settings-btn">儲存設定</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <script src="data/exams.js"></script>
+  <script src="data/ai_explanations.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

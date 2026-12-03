@@ -1,0 +1,12 @@
+{
+  "name": "bar-exam-practice",
+  "version": "1.0.0",
+  "description": "司律第一試刷題系統（含 AI 法條解析與錯題統計）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
